@@ -8,11 +8,6 @@
 
   /* ---------- Storage keys & state ---------- */
   const STORE_KEY = 'bunkbudget:v1';
-  const CLOUD_SYNC_KEY = 'bunkbudget:cloudSyncedUsers:v1';
-  const LOCAL_OWNER_KEY = 'bunkbudget:localOwner:v1';
-  const API_BASE_URL = window.BUNKBUDGET_API_BASE_URL || '';
-  let activeCloudToken = null;
-  let cloudWriteQueue = Promise.resolve();
   const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
   function createEmptyTimetable() {
@@ -565,143 +560,13 @@
     });
     saveState();
     renderSubjects();
-    persistAuthenticatedSubjects().catch((error) => console.error('Could not sync attendance:', error));
   }
 
   function removeSubject(id) {
     state.subjects = state.subjects.filter((s) => s.id !== id);
     saveState();
     renderSubjects();
-    persistAuthenticatedSubjects().catch((error) => console.error('Could not sync attendance:', error));
   }
-
-  /* ---------- Optional authenticated cloud sync ---------- */
-  function getTokenSubject(token) {
-    try {
-      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      const paddedPayload = payload.padEnd(Math.ceil(payload.length / 4) * 4, '=');
-      const claims = JSON.parse(atob(paddedPayload));
-      if (typeof claims.sub !== 'string' || !claims.sub) throw new Error('Token has no subject claim.');
-      return claims.sub;
-    } catch {
-      throw new Error('Expected a JWT access token with a subject claim.');
-    }
-  }
-
-  function getSyncedUsers() {
-    try {
-      const value = JSON.parse(localStorage.getItem(CLOUD_SYNC_KEY) || '[]');
-      return Array.isArray(value) ? value : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function markUserSynced(userId) {
-    const syncedUsers = new Set(getSyncedUsers());
-    syncedUsers.add(userId);
-    localStorage.setItem(CLOUD_SYNC_KEY, JSON.stringify([...syncedUsers]));
-  }
-
-  function serializeSubjects(subjects = state.subjects, target = state.target) {
-    return subjects.map((subject) => ({
-      client_subject_id: String(subject.id),
-      subject_name: String(subject.name).trim(),
-      classes_attended: toInt(subject.present),
-      total_classes: toInt(subject.total),
-      target_percentage: Number((target * 100).toFixed(2))
-    }));
-  }
-
-  async function cloudRequest(path, token, options = {}) {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...options.headers,
-        Authorization: `Bearer ${token}`
-      }
-    });
-    if (!response.ok) {
-      const message = await response.text();
-      throw new Error(`Attendance API returned ${response.status}${message ? `: ${message}` : ''}`);
-    }
-    return response.status === 204 ? null : response.json();
-  }
-
-  async function migrateLocalDataToCloud(token) {
-    const userId = getTokenSubject(token);
-    const syncedUsers = getSyncedUsers();
-    if (syncedUsers.includes(userId)) return false;
-
-    // A browser copy already loaded from another account must never be migrated
-    // into this account when users switch profiles on the same device.
-    const localOwner = localStorage.getItem(LOCAL_OWNER_KEY);
-    if (localOwner && localOwner !== userId) return false;
-
-    let localState = state;
-    try {
-      const storedState = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-      if (storedState && typeof storedState === 'object') localState = storedState;
-    } catch {
-      // Keep the already hydrated in-memory state if storage is malformed.
-    }
-    const localSubjects = Array.isArray(localState.subjects) ? localState.subjects : [];
-
-    const subjects = serializeSubjects(localSubjects, localState.target || 0.75);
-
-    // Do not mark the account migrated until the API confirms a successful write.
-    await cloudRequest('/api/sync', token, {
-      method: 'POST',
-      body: JSON.stringify({ subjects, replace_all: false })
-    });
-    markUserSynced(userId);
-    return true;
-  }
-
-  async function fetchCloudAttendance(token) {
-    return cloudRequest('/api/attendance', token);
-  }
-
-  function persistAuthenticatedSubjects() {
-    if (!activeCloudToken) return Promise.resolve();
-    const token = activeCloudToken;
-    const payload = { subjects: serializeSubjects(), replace_all: true };
-    cloudWriteQueue = cloudWriteQueue
-      .catch(() => {})
-      .then(() => cloudRequest('/api/sync', token, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      }));
-    return cloudWriteQueue;
-  }
-
-  async function syncAfterLogin(token) {
-    if (!token) throw new Error('A signed-in access token is required.');
-    await migrateLocalDataToCloud(token);
-    const cloudSubjects = await fetchCloudAttendance(token);
-    activeCloudToken = token;
-    state.subjects = cloudSubjects.map((subject) => ({
-      id: subject.client_subject_id || String(subject.id),
-      name: subject.subject_name,
-      present: subject.classes_attended,
-      total: subject.total_classes
-    }));
-    if (cloudSubjects[0] && Number.isFinite(cloudSubjects[0].target_percentage)) {
-      state.target = cloudSubjects[0].target_percentage / 100;
-      if (![0.75, 0.76].includes(state.target)) state.target = 0.75;
-    }
-    localStorage.setItem(LOCAL_OWNER_KEY, getTokenSubject(token));
-    saveState();
-    applyTargetButtons();
-    renderDashboard();
-    renderSubjects();
-    return state.subjects;
-  }
-
-  // The existing app has no login provider. Call this from its auth callback:
-  // window.BunkBudgetCloud.syncAfterLogin(accessToken)
-  window.BunkBudgetCloud = { migrateLocalDataToCloud, fetchCloudAttendance, syncAfterLogin };
 
   /* ---------- PDF import review and apply ---------- */
   function showAttendanceImport(subjects, file) {
@@ -840,7 +705,6 @@
     saveState();
     renderDashboard();
     renderSubjects();
-    persistAuthenticatedSubjects().catch((error) => console.error('Could not sync imported attendance:', error));
     attendanceImportPreview.hidden = true;
     $('#attendancePdfStatus').textContent = `Attendance updated: ${added} new subject${added === 1 ? '' : 's'} added and ${updated} matching subject${updated === 1 ? '' : 's'} refreshed. Other manual subjects were kept.`;
   });
@@ -898,7 +762,6 @@
     }
     saveState();
     renderSubjects();
-    persistAuthenticatedSubjects().catch((error) => console.error('Could not sync imported timetable subjects:', error));
     timetableImportPreview.hidden = true;
     $('#timetablePdfStatus').textContent = `Timetable applied. Your manual schedule was ${replaceTimetable.checked ? 'replaced as selected' : 'kept and merged'}; ${placeholdersAdded} subject${placeholdersAdded === 1 ? '' : 's'} need attendance counts.`;
   });
@@ -1074,7 +937,6 @@
       applyTargetButtons();
       saveState();
       renderDashboard();
-      persistAuthenticatedSubjects().catch((error) => console.error('Could not sync attendance:', error));
     });
   });
 
@@ -1106,7 +968,6 @@
     applyTargetButtons();
     renderDashboard();
     renderSubjects();
-    persistAuthenticatedSubjects().catch((error) => console.error('Could not sync attendance:', error));
   });
 
   /* ---------- Init: hydrate UI from saved state ---------- */
@@ -1122,11 +983,4 @@
 
   init();
 
-  // An auth integration may provide this callback before app.js loads. It lets
-  // the tracker restore the authenticated user's cloud data on page load.
-  if (typeof window.BUNKBUDGET_GET_ACCESS_TOKEN === 'function') {
-    Promise.resolve(window.BUNKBUDGET_GET_ACCESS_TOKEN())
-      .then((token) => token && syncAfterLogin(token))
-      .catch((error) => console.error('Could not restore cloud attendance:', error));
-  }
 })();

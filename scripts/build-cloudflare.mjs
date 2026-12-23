@@ -6,12 +6,9 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publishDir = join(projectRoot, 'dist');
 const frontendFiles = [
   'index.html',
-  'auth.html',
   'dashboard.html',
   'style.css',
   'app.js',
-  'auth.js',
-  'api-config.js',
   'pdf-import.js',
 ];
 

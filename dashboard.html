@@ -236,16 +236,10 @@
 
   <footer class="site-footer">
     <div class="container">
-      <p>BunkBudget &amp; Attendance Tracker · Vanilla JS · Local storage with optional cloud sync</p>
+      <p>BunkBudget &amp; Attendance Tracker · Free to use · No account required · Data stays in this browser</p>
     </div>
   </footer>
 
-  <script>
-    const accessToken = localStorage.getItem('bunkbudget:accessToken');
-    if (!accessToken) window.location.replace('auth.html');
-    window.BUNKBUDGET_GET_ACCESS_TOKEN = () => localStorage.getItem('bunkbudget:accessToken');
-  </script>
-  <script src="api-config.js"></script>
   <script src="app.js"></script>
   <script type="module" src="pdf-import.js"></script>
 </body>
