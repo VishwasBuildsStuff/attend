@@ -1,6 +1,6 @@
-# BunkBudget & Attendance Tracker
+# Credence — Attendance Tracker
 
-A free attendance percentage calculator and tracker. **No login, account, password, or personal details are required.** Anyone can open the tracker and calculate overall or subject-wise attendance.
+A free attendance percentage calculator and tracker. **No login, account, password, or personal details are required.** Anyone can open Credence and calculate overall or subject-wise attendance.
 
 ## Use the tracker
 
