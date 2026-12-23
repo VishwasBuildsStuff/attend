@@ -4,6 +4,8 @@ A free attendance percentage calculator and tracker. **No login, account, passwo
 
 ## Use the tracker
 
+Open the live project: [Credence attendance tracker](https://credence012.netlify.app/).
+
 Open `index.html`, or serve the project folder locally and open the shown address:
 
 ```powershell
