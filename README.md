@@ -38,7 +38,7 @@ pdf-import.js    Browser-side PDF extraction and review
 scripts/         Static asset build scripts
 ```
 
-Run `npm run build` to prepare the static files for Netlify, or `npm run build:worker` to prepare them for Cloudflare. Both build commands bundle the PDF.js assets used for local PDF import.
+Run `npm run build` to prepare the static files for Netlify. The build bundles the PDF.js assets used for local PDF import.
 
 ## Attendance math
 
